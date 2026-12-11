@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+# signing material never goes in git
+*.p12
+*.jks
+*.keystore
+signing.env

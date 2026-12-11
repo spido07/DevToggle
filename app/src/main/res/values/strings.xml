@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DevToggle</string>
+    <string name="tile_label">Dev Debug</string>
+    <string name="setup_steps">One-time setup (on a PC):\n1. Turn on Developer options and USB debugging this one time (tap Build number 7 times in Settings > About phone; on some phones it is under Software information or MIUI version).\n2. Connect the phone by USB and run the command below.\n3. Reopen this app. You never need the 7 taps again.</string>
+</resources>

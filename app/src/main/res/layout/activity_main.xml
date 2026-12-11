@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/app_name"
+            android:textSize="28sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="24dp"
+            android:textSize="15sp" />
+
+        <!-- Shown until WRITE_SECURE_SETTINGS is granted -->
+        <LinearLayout
+            android:id="@+id/setup_panel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/setup_steps" />
+
+            <TextView
+                android:id="@+id/grant_command"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="#22888888"
+                android:fontFamily="monospace"
+                android:padding="12dp"
+                android:textIsSelectable="true"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/copy_button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Copy command" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/unlock_button"
+            android:layout_width="match_parent"
+            android:layout_height="72dp"
+            android:text="Unlock with fingerprint"
+            android:textSize="18sp"
+            android:visibility="gone" />
+
+        <!-- Shown after fingerprint -->
+        <LinearLayout
+            android:id="@+id/toggles_panel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/sw_dev"
+                style="@style/ToggleRow"
+                android:text="Developer options" />
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/sw_usb"
+                style="@style/ToggleRow"
+                android:text="USB debugging" />
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/sw_wifi"
+                style="@style/ToggleRow"
+                android:text="Wireless debugging (needs Wi-Fi)" />
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/sw_stay_awake"
+                style="@style/ToggleRow"
+                android:text="Stay awake while charging" />
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/sw_usb_watch"
+                style="@style/ToggleRow"
+                android:text="Turn off Developer options when USB cable is unplugged" />
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/sw_auto_off"
+                style="@style/ToggleRow" />
+
+            <Button
+                android:id="@+id/auto_off_time"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <Button
+                android:id="@+id/open_dev_settings"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="Open Developer options (pairing code etc.)" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
