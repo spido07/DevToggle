@@ -19,9 +19,10 @@ Works on Android 8.0 or newer, any brand.
 
 ## Animations
 
-The 3D shield and switches are rendered in Blender from the scripts in `tools/`:
-fingerprint scan, shield doors, USB plug, wireless waves, battery, countdown ring and
-cable unplug. Android 9 or newer plays them; Android 8 shows still pictures.
+Switching something plays a full-screen clip (tap to skip): shield doors, USB plug,
+wireless waves, battery, countdown ring and cable unplug. Clips, switches and the
+launcher icon are rendered in Blender from the scripts in `tools/`. The clips need
+Android 9 or newer.
 
 ## One-time setup
 

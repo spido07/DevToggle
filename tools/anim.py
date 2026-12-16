@@ -90,7 +90,8 @@ sc.render.engine = 'BLENDER_EEVEE'
 sc.view_settings.view_transform = 'AgX'
 sc.view_settings.look = 'AgX - Medium High Contrast'
 import random
-sc.render.resolution_x = sc.render.resolution_y = 480
+sc.render.resolution_x, sc.render.resolution_y = 540, 1170
+sc.camera.data.sensor_fit = 'HORIZONTAL'; sc.camera.data.lens = 84
 green = None
 sc.eevee.taa_render_samples = 24
 
@@ -127,15 +128,33 @@ def sphere(r, m, loc):
     bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=loc, segments=32, ring_count=16)
     o = bpy.context.object; o.data.materials.append(m); bpy.ops.object.shade_smooth(); return o
 
-# core behind the doors
-core = [sphere(0.42, corem, (0,0,0.05))]
-spin = []
-for i, (r, m) in enumerate(((0.8, edge), (1.15, corem), (1.55, edge), (1.95, corem))):
-    piv = empty('piv%d' % i)
-    for k in range(3):
-        a = arc(r, k*120+8, k*120+96, 0.05, 0.05 if i % 2 else 0.09, m); a.parent = piv; core.append(a)
-    spin.append(piv)
-core.append(cyl(0.62, -0.05, 0.02, edge, 0.02))
+# core behind the doors: a developer chip with light running along circuit traces
+dim = mat('trace', (0.02,0.10,0.14), 0.9, 0.35, emit=(0.02,0.45,0.6), strength=0.35)
+def sq(h, z0, z1, m, b=0.04): return prism([(-h,-h),(h,-h),(h,h),(-h,h)], z0, z1, m, b)
+def path(pts, z, th, m):
+    cu = bpy.data.curves.new('t', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = th; cu.use_fill_caps = True
+    sp = cu.splines.new('POLY'); sp.points.add(len(pts)-1)
+    for i, (x, y) in enumerate(pts): sp.points[i].co = (x, y, z, 1)
+    o = bpy.data.objects.new('t', cu); sc.collection.objects.link(o); cu.materials.append(m); return o
+core = [sq(0.72, -0.02, 0.06, corem)]
+core.append(sq(0.64, 0.02, 0.16, dark, 0.06))
+for pts in ([(-0.22,0.25),(-0.45,0),(-0.22,-0.25)], [(0.22,0.25),(0.45,0),(0.22,-0.25)], [(0.1,0.3),(-0.1,-0.3)]):
+    core.append(path(pts, 0.2, 0.045, corem))
+traces = []
+for q in range(4):
+    a = q*math.pi/2; ca, sa = round(math.cos(a)), round(math.sin(a))
+    for pts in ([(0.7,0.42),(1.05,0.42),(1.5,0.87),(1.5,1.05)], [(0.7,0.0),(2.0,0.0)], [(0.7,-0.42),(1.2,-0.42),(1.45,-0.67),(1.82,-0.67)]):
+        p = [(x*ca - y*sa, x*sa + y*ca) for x, y in pts]
+        core.append(path(p, 0.04, 0.025, dim)); core.append(cyl(0.085, 0.0, 0.07, edge, 0.015, 24)); core[-1].location = (p[-1][0], p[-1][1], 0)
+        traces.append([Vector((x, y, 0.09)) for x, y in p])
+pulses = [sphere(0.065, corem, (0,0,0)) for _ in traces]
+core += pulses
+def along(p, u):
+    seg = [(p[i+1]-p[i]).length for i in range(len(p)-1)]; d = u*sum(seg)
+    for i, l in enumerate(seg):
+        if d <= l: return p[i].lerp(p[i+1], d/l)
+        d -= l
+    return p[-1]
 
 # USB plug, coming from below the screen
 plug = empty('plug')
@@ -184,11 +203,10 @@ def reset():
     set_doors(0)
     vis(pparts, False); vis([s[0] for s in sparks], False); vis(waves, False); vis(batt+cells+rays, False)
     core[0].scale = (1,1,1)
-    for p in spin: p.rotation_euler = (0,0,0)
     for i, o in enumerate(ring): o.data.materials[0] = amber if i < 6 else edge
 
 def idle(t, open_=True):
-    for i, p in enumerate(spin): p.rotation_euler.z = (1 if i % 2 else -1) * t * 2*math.pi/3
+    for i, (o, p) in enumerate(zip(pulses, traces)): o.location = along(p, (t*2 + i*0.37) % 1.0)
     k = 1 + 0.08*math.sin(t*2*math.pi); core[0].scale = (k,k,k)
     if open_:
         for i, o in enumerate(ring): o.data.materials[0] = green
@@ -236,7 +254,22 @@ def timer(t):
     set_doors(1); idle(t)
     for i, o in enumerate(ring): o.data.materials[0] = ringoff if i < t*24 else amber
 
-CLIPS = {'locked': (locked, 36, True), 'unlock': (unlock, 36, False), 'open': (open_, 36, True),
+# circuit traces filling the rest of the phone screen, with light running towards the shield
+bgt = mat('bgtrace', (0.02,0.08,0.12), 0.9, 0.4, emit=(0.02,0.35,0.55), strength=0.25)
+random.seed(11)
+far = []
+for side in (-1, 1):
+    for k in range(9):
+        x = -3.0 + k*0.75 + random.uniform(-0.15, 0.15); bend = random.choice((-0.5, 0.5))
+        y0 = side*random.uniform(7.0, 8.5); y1 = side*random.uniform(4.6, 5.6); y2 = side*3.0
+        pts = [(x+bend, y0), (x+bend, y1), (x, y1 - side*0.5), (x, y2 - side*0.4)]
+        path(pts, -0.7, 0.028, bgt)
+        o = cyl(0.09, -0.75, -0.66, edge, 0.015, 20); o.location = (x+bend, y0 if abs(y0) < 6.4 else side*6.4, 0)
+        far.append(([Vector((a, b, -0.66)) for a, b in pts], sphere(0.07, corem, (0,0,-0.66)), random.random()))
+def stream(t):
+    for p, o, off in far: o.location = along(p, (t + off) % 1.0)
+
+CLIPS = {'unlock': (unlock, 36, False), 
          'usb': (usb, 36, False), 'unplug': (unplug, 42, False), 'wifi': (wifi, 36, False),
          'battery': (battery, 36, False), 'timer': (timer, 36, False)}
 for name, (fn, n, loop) in CLIPS.items():
@@ -245,6 +278,18 @@ for name, (fn, n, loop) in CLIPS.items():
         reset()
         if line: line.hide_render = True
         fn(f/n if loop else f/(n-1))
+        stream(f/n*1.5)
         sc.render.filepath = '%s/%s/%03d.png' % (out, name, f)
         bpy.ops.render.render(write_still=True)
     print('CLIP', name, n)
+
+# launcher icon foreground: the fingerprint disc alone, seen from above, transparent
+if not only or 'icon' in only:
+    reset()
+    for o in sc.collection.all_objects:
+        if o.type in {'MESH','CURVE'}: o.hide_render = o not in scanner
+    sc.render.film_transparent = True; sc.render.image_settings.color_mode = 'RGBA'
+    sc.render.resolution_x = sc.render.resolution_y = 432
+    cam = sc.camera; cam.data.type = 'ORTHO'; cam.data.ortho_scale = 3.9
+    cam.location = (0,0,12); cam.rotation_euler = (0,0,0)
+    sc.render.filepath = out + '/icon_fg.png'; bpy.ops.render.render(write_still=True)

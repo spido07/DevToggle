@@ -38,7 +38,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swStayAwake: SwitchCompat
     private lateinit var swUsbWatch: SwitchCompat
     private lateinit var autoOffTime: Button
-    private lateinit var hero: Hero
+    private lateinit var fx: FullScreenFx
     private var pulse: ObjectAnimator? = null
 
     /** Developer options already on = unlocked; the fingerprint is only asked while they are off. */
@@ -54,7 +54,7 @@ class MainActivity : AppCompatActivity() {
         ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
 
         status = findViewById(R.id.status)
-        hero = Hero(findViewById(R.id.hero))
+        fx = FullScreenFx(findViewById(R.id.fx), findViewById(R.id.fx_image), findViewById(R.id.fx_label))
         setupPanel = findViewById(R.id.setup_panel)
         unlockButton = findViewById(R.id.unlock_button)
         togglesPanel = findViewById(R.id.toggles_panel)
@@ -109,8 +109,8 @@ class MainActivity : AppCompatActivity() {
             // Same work as UsbWatchService; done here too so the screen is right whichever runs first.
             DevSettings.disableAll(context)
             AutoOff.cancel(context)
+            fx.play(R.raw.fx_unplug, "Cable unplugged\nDeveloper options OFF")
             render()
-            hero.play(R.raw.hero_unplug)
             status.text = "Cable unplugged: Developer options turned OFF. Use your fingerprint to turn them on again."
         }
     }
@@ -156,6 +156,8 @@ class MainActivity : AppCompatActivity() {
     /** After the fingerprint: developer options go on at once; the rest stay per-switch. */
     private fun unlock() {
         val devOn = DevSettings.set(this, DevSettings.DEV_OPTIONS, true)
+        // Before render(), so the rows fly in after the full-screen clip.
+        if (devOn) fx.play(R.raw.fx_unlock, "Developer options ON")
         render()
         status.text = if (devOn) "Developer options ON. Pick the extras below."
         else "Phone refused to turn on Developer options"
@@ -200,7 +202,6 @@ class MainActivity : AppCompatActivity() {
         unlockButton.visibility = if (granted && !unlocked) View.VISIBLE else View.GONE
         val panelWasHidden = togglesPanel.visibility != View.VISIBLE
         togglesPanel.visibility = if (granted && unlocked) View.VISIBLE else View.GONE
-        hero.show(granted && unlocked)
         pulseUnlockButton(unlockButton.visibility == View.VISIBLE)
         if (panelWasHidden && togglesPanel.visibility == View.VISIBLE) slideInRows()
         status.text = when {
@@ -226,7 +227,7 @@ class MainActivity : AppCompatActivity() {
         swAutoOff.isChecked = AutoOff.isEnabled(this)
         swAutoOff.setOnCheckedChangeListener { _, on ->
             AutoOff.setEnabled(this, on)
-            if (on) hero.play(R.raw.hero_timer)
+            if (on) fx.play(R.raw.fx_timer, "Auto-off ON")
         }
         swAutoOff.text = "Auto-off debugging after ${AutoOff.minutes(this)} min"
         autoOffTime.text = "Change auto-off time (${AutoOff.minutes(this)} min)"
@@ -234,7 +235,7 @@ class MainActivity : AppCompatActivity() {
         swUsbWatch.isChecked = UsbWatchService.isEnabled(this)
         swUsbWatch.setOnCheckedChangeListener { _, on ->
             UsbWatchService.setEnabled(this, on)
-            if (on) hero.play(R.raw.hero_unplug)
+            if (on) fx.play(R.raw.fx_usb_off, "Unplug watch ON")
         }
         UsbWatchService.sync(this)
     }
@@ -250,7 +251,7 @@ class MainActivity : AppCompatActivity() {
                     DevSettings.isOn(this, DevSettings.WIFI_DEBUG)
                 if (anyDebug) AutoOff.schedule(this)
                 bindSwitches()
-                hero.play(R.raw.hero_timer)
+                fx.play(R.raw.fx_timer, "Auto-off: ${options[i]} min")
                 d.dismiss()
             }
             .show()
@@ -263,7 +264,7 @@ class MainActivity : AppCompatActivity() {
             row.alpha = 0f
             row.translationX = 80f * resources.displayMetrics.density
             row.animate().alpha(1f).translationX(0f)
-                .setStartDelay(250L + i * 70L).setDuration(380)
+                .setStartDelay((if (fx.playing) 1550L else 250L) + i * 70L).setDuration(380)
                 .setInterpolator(OvershootInterpolator(1f))
         }
     }
@@ -296,7 +297,7 @@ class MainActivity : AppCompatActivity() {
         sw.isChecked = read()
         sw.setOnCheckedChangeListener { _, wanted ->
             val actual = write(wanted)
-            if (actual) hero.play(R.raw.hero_battery)
+            if (actual) fx.play(R.raw.fx_battery, "Stay awake ON")
             status.text = "Last change: ${sw.text} -> ${if (actual) "ON" else "OFF"}" +
                 if (actual != wanted) " (refused by phone)" else ""
             bindSwitches()
@@ -325,10 +326,14 @@ class MainActivity : AppCompatActivity() {
             val anyDebug = DevSettings.isOn(this, DevSettings.USB_DEBUG) ||
                 DevSettings.isOn(this, DevSettings.WIFI_DEBUG)
             if (anyDebug) AutoOff.schedule(this) else AutoOff.cancel(this)
-            // Developer options itself needs no clip here: render() below plays the doors.
             if (actual == wanted) when (key) {
-                DevSettings.USB_DEBUG -> hero.play(if (actual) R.raw.hero_usb else R.raw.hero_usb_off)
-                DevSettings.WIFI_DEBUG -> if (actual) hero.play(R.raw.hero_wifi)
+                DevSettings.DEV_OPTIONS ->
+                    if (actual) fx.play(R.raw.fx_unlock, "Developer options ON")
+                    else fx.play(R.raw.fx_lock, "Developer options OFF")
+                DevSettings.USB_DEBUG ->
+                    if (actual) fx.play(R.raw.fx_usb, "USB debugging ON")
+                    else fx.play(R.raw.fx_usb_off, "USB debugging OFF")
+                DevSettings.WIFI_DEBUG -> if (actual) fx.play(R.raw.fx_wifi, "Wireless debugging ON")
             }
             // Re-read everything: one change can move another. Developer options off = locked again.
             if (unlocked) bindSwitches() else render()
