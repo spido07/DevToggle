@@ -1,11 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.DevToggle" parent="Theme.Material3.DayNight.NoActionBar" />
+    <!-- Always dark: the Blender clips are rendered on exactly this background. -->
+    <color name="bg">#01040C</color>
+
+    <style name="Theme.DevToggle" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="colorPrimary">#3BE3C4</item>
+        <item name="colorOnPrimary">#01040C</item>
+    </style>
 
     <style name="ToggleRow">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:minHeight">56dp</item>
-        <item name="android:textSize">17sp</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:minHeight">60dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:background">@drawable/row_card</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:thumb">@drawable/sw_thumb</item>
+        <item name="track">@drawable/sw_track</item>
+        <item name="switchPadding">12dp</item>
     </style>
 </resources>

@@ -1,11 +1,15 @@
 package com.devtoggle.app
 
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.ValueAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -34,8 +38,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swStayAwake: SwitchCompat
     private lateinit var swUsbWatch: SwitchCompat
     private lateinit var autoOffTime: Button
+    private lateinit var hero: Hero
+    private var pulse: ObjectAnimator? = null
 
-    private var unlocked = false
+    /** Developer options already on = unlocked; the fingerprint is only asked while they are off. */
+    private val unlocked: Boolean
+        get() = DevSettings.isOn(this, DevSettings.DEV_OPTIONS)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +54,7 @@ class MainActivity : AppCompatActivity() {
         ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
 
         status = findViewById(R.id.status)
+        hero = Hero(findViewById(R.id.hero))
         setupPanel = findViewById(R.id.setup_panel)
         unlockButton = findViewById(R.id.unlock_button)
         togglesPanel = findViewById(R.id.toggles_panel)
@@ -58,6 +67,11 @@ class MainActivity : AppCompatActivity() {
         autoOffTime = findViewById(R.id.auto_off_time)
         autoOffTime.setOnClickListener { chooseAutoOffTime() }
         if (!DevSettings.hasWirelessDebugging()) swWifi.visibility = View.GONE
+        // Keep the rendered 3D colours: the Material theme would tint them.
+        listOf(swDev, swUsb, swWifi, swStayAwake, swUsbWatch, swAutoOff).forEach {
+            it.thumbTintList = null
+            it.trackTintList = null
+        }
 
         findViewById<TextView>(R.id.grant_command).text = DevSettings.GRANT_COMMAND
         findViewById<Button>(R.id.copy_button).setOnClickListener {
@@ -79,7 +93,7 @@ class MainActivity : AppCompatActivity() {
         if (intent.getBooleanExtra(EXTRA_QUICK, false)) quickEnable()
     }
 
-    /** While the app is open: cable pulled -> lock and go back to the fingerprint screen. */
+    /** While the app is open: cable pulled -> Developer options off, back to the fingerprint screen. */
     private val unplugReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context, intent: Intent) {
             if (isInitialStickyBroadcast) return
@@ -88,12 +102,16 @@ class MainActivity : AppCompatActivity() {
                 Intent.ACTION_POWER_DISCONNECTED -> true
                 else -> false
             }
-            if (!unplugged || !unlocked) return
-            unlocked = false
+            if (!unplugged || !DevSettings.hasPermission(context)) return
+            // Only when the switches are on screen (the service may already have turned options off).
+            if (togglesPanel.visibility != View.VISIBLE) return
+            if (!UsbWatchService.isEnabled(context)) return
+            // Same work as UsbWatchService; done here too so the screen is right whichever runs first.
+            DevSettings.disableAll(context)
+            AutoOff.cancel(context)
             render()
-            status.text = if (UsbWatchService.isEnabled(this@MainActivity))
-                "Cable unplugged: Developer options turned OFF. Use your fingerprint to turn them on again."
-            else "Cable unplugged: locked. Use your fingerprint to unlock."
+            hero.play(R.raw.hero_unplug)
+            status.text = "Cable unplugged: Developer options turned OFF. Use your fingerprint to turn them on again."
         }
     }
 
@@ -114,12 +132,6 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         unregisterReceiver(unplugReceiver)
         super.onPause()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        // Leaving the app locks it again.
-        unlocked = false
     }
 
     /** Tile path: fingerprint, then developer options + USB debugging on, then close. */
@@ -143,13 +155,10 @@ class MainActivity : AppCompatActivity() {
 
     /** After the fingerprint: developer options go on at once; the rest stay per-switch. */
     private fun unlock() {
-        unlocked = true
-        render()
         val devOn = DevSettings.set(this, DevSettings.DEV_OPTIONS, true)
+        render()
         status.text = if (devOn) "Developer options ON. Pick the extras below."
         else "Phone refused to turn on Developer options"
-        UsbWatchService.sync(this)
-        bindSwitches()
     }
 
     private fun authenticate(onCancel: () -> Unit = {}, onSuccess: () -> Unit) {
@@ -189,13 +198,17 @@ class MainActivity : AppCompatActivity() {
         val granted = DevSettings.hasPermission(this)
         setupPanel.visibility = if (granted) View.GONE else View.VISIBLE
         unlockButton.visibility = if (granted && !unlocked) View.VISIBLE else View.GONE
+        val panelWasHidden = togglesPanel.visibility != View.VISIBLE
         togglesPanel.visibility = if (granted && unlocked) View.VISIBLE else View.GONE
+        hero.show(granted && unlocked)
+        pulseUnlockButton(unlockButton.visibility == View.VISIBLE)
+        if (panelWasHidden && togglesPanel.visibility == View.VISIBLE) slideInRows()
         status.text = when {
             !granted -> "Setup needed: run the adb command below once."
             !unlocked -> "Locked. Tap Unlock and use your fingerprint."
-            else -> "Unlocked. Values below are read back from the system."
+            else -> "Developer options are ON. Values below are read back from the system."
         }
-        if (granted && unlocked) bindSwitches()
+        if (granted && unlocked) bindSwitches() else UsbWatchService.sync(this)
     }
 
     private fun bindSwitches() {
@@ -211,12 +224,18 @@ class MainActivity : AppCompatActivity() {
         bindExtra(swStayAwake, { DevSettings.isStayAwake(this) }) { DevSettings.setStayAwake(this, it) }
         swAutoOff.setOnCheckedChangeListener(null)
         swAutoOff.isChecked = AutoOff.isEnabled(this)
-        swAutoOff.setOnCheckedChangeListener { _, on -> AutoOff.setEnabled(this, on) }
+        swAutoOff.setOnCheckedChangeListener { _, on ->
+            AutoOff.setEnabled(this, on)
+            if (on) hero.play(R.raw.hero_timer)
+        }
         swAutoOff.text = "Auto-off debugging after ${AutoOff.minutes(this)} min"
         autoOffTime.text = "Change auto-off time (${AutoOff.minutes(this)} min)"
         swUsbWatch.setOnCheckedChangeListener(null)
         swUsbWatch.isChecked = UsbWatchService.isEnabled(this)
-        swUsbWatch.setOnCheckedChangeListener { _, on -> UsbWatchService.setEnabled(this, on) }
+        swUsbWatch.setOnCheckedChangeListener { _, on ->
+            UsbWatchService.setEnabled(this, on)
+            if (on) hero.play(R.raw.hero_unplug)
+        }
         UsbWatchService.sync(this)
     }
 
@@ -231,9 +250,44 @@ class MainActivity : AppCompatActivity() {
                     DevSettings.isOn(this, DevSettings.WIFI_DEBUG)
                 if (anyDebug) AutoOff.schedule(this)
                 bindSwitches()
+                hero.play(R.raw.hero_timer)
                 d.dismiss()
             }
             .show()
+    }
+
+    /** Rows fly in one after another when the panel opens. */
+    private fun slideInRows() {
+        for (i in 0 until togglesPanel.childCount) {
+            val row = togglesPanel.getChildAt(i)
+            row.alpha = 0f
+            row.translationX = 80f * resources.displayMetrics.density
+            row.animate().alpha(1f).translationX(0f)
+                .setStartDelay(250L + i * 70L).setDuration(380)
+                .setInterpolator(OvershootInterpolator(1f))
+        }
+    }
+
+    /** The unlock button breathes while it is waiting to be tapped. */
+    private fun pulseUnlockButton(on: Boolean) {
+        if (!on) {
+            pulse?.cancel()
+            pulse = null
+            unlockButton.scaleX = 1f
+            unlockButton.scaleY = 1f
+            return
+        }
+        if (pulse != null) return
+        pulse = ObjectAnimator.ofPropertyValuesHolder(
+            unlockButton,
+            PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.04f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.04f)
+        ).apply {
+            duration = 900
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            start()
+        }
     }
 
     /** Binds an extra (non 0/1) setting: the switch always shows the read-back value. */
@@ -242,6 +296,7 @@ class MainActivity : AppCompatActivity() {
         sw.isChecked = read()
         sw.setOnCheckedChangeListener { _, wanted ->
             val actual = write(wanted)
+            if (actual) hero.play(R.raw.hero_battery)
             status.text = "Last change: ${sw.text} -> ${if (actual) "ON" else "OFF"}" +
                 if (actual != wanted) " (refused by phone)" else ""
             bindSwitches()
@@ -270,7 +325,13 @@ class MainActivity : AppCompatActivity() {
             val anyDebug = DevSettings.isOn(this, DevSettings.USB_DEBUG) ||
                 DevSettings.isOn(this, DevSettings.WIFI_DEBUG)
             if (anyDebug) AutoOff.schedule(this) else AutoOff.cancel(this)
-            bindSwitches() // re-read everything: one change can move another
+            // Developer options itself needs no clip here: render() below plays the doors.
+            if (actual == wanted) when (key) {
+                DevSettings.USB_DEBUG -> hero.play(if (actual) R.raw.hero_usb else R.raw.hero_usb_off)
+                DevSettings.WIFI_DEBUG -> if (actual) hero.play(R.raw.hero_wifi)
+            }
+            // Re-read everything: one change can move another. Developer options off = locked again.
+            if (unlocked) bindSwitches() else render()
         }
     }
 }

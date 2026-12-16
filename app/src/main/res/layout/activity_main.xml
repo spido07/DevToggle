@@ -17,6 +17,13 @@
             android:textSize="28sp"
             android:textStyle="bold" />
 
+        <ImageView
+            android:id="@+id/hero"
+            android:layout_width="280dp"
+            android:layout_height="280dp"
+            android:layout_gravity="center_horizontal"
+            android:importantForAccessibility="no" />
+
         <TextView
             android:id="@+id/status"
             android:layout_width="match_parent"

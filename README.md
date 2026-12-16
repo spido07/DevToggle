@@ -8,7 +8,7 @@ fingerprint and Developer options turn on; then pick what you need:
 - **Stay awake while charging**
 - **Quick Settings tile**: tap, fingerprint, USB debugging is on. Tap again to turn it off.
 - **USB unplug = off**: pulling the USB cable turns wireless debugging, USB debugging and
-  Developer options OFF and locks the app. It never turns anything on. While Developer
+  Developer options OFF and locks the app (needs this switch on). It never turns anything on. While Developer
   options are on, a small notification shows that this watch is active (Android needs it
   to hear the unplug).
 - **Auto-off**: debugging turns itself off after 1, 5, 10, 15, 30 or 60 minutes
@@ -16,6 +16,12 @@ fingerprint and Developer options turn on; then pick what you need:
 
 No root, no Shizuku, no other app. Only a one-time adb command.
 Works on Android 8.0 or newer, any brand.
+
+## Animations
+
+The 3D shield and switches are rendered in Blender from the scripts in `tools/`:
+fingerprint scan, shield doors, USB plug, wireless waves, battery, countdown ring and
+cable unplug. Android 9 or newer plays them; Android 8 shows still pictures.
 
 ## One-time setup
 
@@ -60,7 +66,8 @@ one sanctioned way to grant it without root.
 ## Security
 
 Anyone with USB debugging on your phone can read a lot from it. DevToggle asks for a
-fingerprint before turning anything on, and auto-off turns debugging back off.
+fingerprint before turning Developer options on (while they are already on, the app
+opens without it), and auto-off turns debugging back off.
 Turning debugging **off** needs no fingerprint.
 
 ## Building
