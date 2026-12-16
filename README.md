@@ -20,8 +20,8 @@ Works on Android 8.0 or newer, any brand.
 ## Animations
 
 Switching something plays a full-screen clip (tap to skip): shield doors, USB plug,
-wireless waves, battery, countdown ring and cable unplug. Clips, switches and the
-launcher icon are rendered in Blender from the scripts in `tools/`. The clips need
+wireless waves, battery, countdown ring and cable unplug. Clips and
+switches are rendered in Blender from the scripts in `tools/`. The clips need
 Android 9 or newer.
 
 ## One-time setup

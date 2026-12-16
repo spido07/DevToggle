@@ -2,7 +2,7 @@
 <resources>
     <!-- Always dark: the Blender clips are rendered on exactly this background. -->
     <color name="bg">#01040C</color>
-    <color name="icon_bg">#14284A</color>
+    <color name="icon_bg">#1F2430</color>
 
     <style name="Theme.DevToggle" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
