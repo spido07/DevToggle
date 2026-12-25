@@ -6,7 +6,10 @@ import android.animation.ValueAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.database.ContentObserver
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.view.animation.OvershootInterpolator
@@ -38,7 +41,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swStayAwake: SwitchCompat
     private lateinit var swUsbWatch: SwitchCompat
     private lateinit var autoOffTime: Button
-    private lateinit var fx: FullScreenFx
+    private lateinit var fx: WaveFx
     private var pulse: ObjectAnimator? = null
 
     /** Developer options already on = unlocked; the fingerprint is only asked while they are off. */
@@ -54,7 +57,7 @@ class MainActivity : AppCompatActivity() {
         ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
 
         status = findViewById(R.id.status)
-        fx = FullScreenFx(findViewById(R.id.fx), findViewById(R.id.fx_image), findViewById(R.id.fx_label))
+        fx = findViewById(R.id.fx)
         setupPanel = findViewById(R.id.setup_panel)
         unlockButton = findViewById(R.id.unlock_button)
         togglesPanel = findViewById(R.id.toggles_panel)
@@ -84,53 +87,49 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
         }
 
-
-        if (intent.getBooleanExtra(EXTRA_QUICK, false)) quickEnable()
+        if (savedInstanceState == null) quickIfAsked(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_QUICK, false)) quickEnable()
+        quickIfAsked(intent)
     }
 
-    /** While the app is open: cable pulled -> Developer options off, back to the fingerprint screen. */
-    private val unplugReceiver = object : android.content.BroadcastReceiver() {
-        override fun onReceive(context: android.content.Context, intent: Intent) {
-            if (isInitialStickyBroadcast) return
-            val unplugged = when (intent.action) {
-                "android.hardware.usb.action.USB_STATE" -> !intent.getBooleanExtra("connected", true)
-                Intent.ACTION_POWER_DISCONNECTED -> true
-                else -> false
-            }
-            if (!unplugged || !DevSettings.hasPermission(context)) return
-            // Only when the switches are on screen (the service may already have turned options off).
-            if (togglesPanel.visibility != View.VISIBLE) return
-            if (!UsbWatchService.isEnabled(context)) return
-            // Same work as UsbWatchService; done here too so the screen is right whichever runs first.
-            DevSettings.disableAll(context)
-            AutoOff.cancel(context)
-            fx.play(R.raw.fx_unplug, "Cable unplugged\nDeveloper options OFF")
-            render()
-            status.text = "Cable unplugged: Developer options turned OFF. Use your fingerprint to turn them on again."
+    /** The tile's request counts once: a rebuilt screen must not ask for the fingerprint again. */
+    private fun quickIfAsked(intent: Intent) {
+        if (!intent.getBooleanExtra(EXTRA_QUICK, false)) return
+        intent.removeExtra(EXTRA_QUICK)
+        quickEnable()
+    }
+
+    /** Something outside this screen (auto-off, tile, phone Settings) changed a value: show it. */
+    private val outsideChange = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            val shown = togglesPanel.visibility == View.VISIBLE
+            val stale = shown != (unlocked && DevSettings.hasPermission(this@MainActivity)) || shown && (
+                swUsb.isChecked != DevSettings.isOn(this@MainActivity, DevSettings.USB_DEBUG) ||
+                    swWifi.isChecked != DevSettings.isOn(this@MainActivity, DevSettings.WIFI_DEBUG))
+            if (stale) render()
         }
     }
 
     override fun onResume() {
         super.onResume()
-        val filter = android.content.IntentFilter().apply {
-            addAction("android.hardware.usb.action.USB_STATE")
-            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        // UsbWatchService does the work; the screen only shows it.
+        UsbWatchService.onUnplugged = {
+            fx.play(WaveFx.Motif.UNPLUG, true, "Cable unplugged", "Developer options OFF", null, bright = false)
+            render()
+            status.text = "Cable unplugged: Developer options turned OFF. Use your fingerprint to turn them on again."
         }
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(unplugReceiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(unplugReceiver, filter)
+        listOf(DevSettings.DEV_OPTIONS, DevSettings.USB_DEBUG, DevSettings.WIFI_DEBUG).forEach {
+            contentResolver.registerContentObserver(Settings.Global.getUriFor(it), false, outsideChange)
         }
         render()
     }
 
     override fun onPause() {
-        unregisterReceiver(unplugReceiver)
+        contentResolver.unregisterContentObserver(outsideChange)
+        UsbWatchService.onUnplugged = null
         super.onPause()
     }
 
@@ -142,7 +141,7 @@ class MainActivity : AppCompatActivity() {
         }
         authenticate(onCancel = { finish() }) {
             val ok = DevSettings.enableDebugging(this)
-            if (ok) AutoOff.schedule(this)
+            if (ok) AutoOff.restart(this)
             UsbWatchService.sync(this)
             Toast.makeText(
                 this,
@@ -156,12 +155,14 @@ class MainActivity : AppCompatActivity() {
     /** After the fingerprint: developer options go on at once; the rest stay per-switch. */
     private fun unlock() {
         val devOn = DevSettings.set(this, DevSettings.DEV_OPTIONS, true)
-        // Before render(), so the rows fly in after the full-screen clip.
-        if (devOn) fx.play(R.raw.fx_unlock, "Developer options ON")
+        // Before render(), so the rows fly in as the colour leaves.
+        if (devOn) fx.play(WaveFx.Motif.DEV, true, "Developer options", "ON", unlockButton, fromEnd = false)
         render()
         status.text = if (devOn) "Developer options ON. Pick the extras below."
         else "Phone refused to turn on Developer options"
     }
+
+    private fun onOff(on: Boolean) = if (on) "ON" else "OFF"
 
     private fun authenticate(onCancel: () -> Unit = {}, onSuccess: () -> Unit) {
         when (BiometricManager.from(this).canAuthenticate(BIOMETRIC_STRONG)) {
@@ -182,6 +183,13 @@ class MainActivity : AppCompatActivity() {
                     onSuccess()
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    val byUser = errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
+                        errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                        errorCode == BiometricPrompt.ERROR_CANCELED
+                    if (!byUser) { // e.g. too many wrong tries: say why nothing happened
+                        status.text = errString
+                        Toast.makeText(this@MainActivity, errString, Toast.LENGTH_LONG).show()
+                    }
                     onCancel()
                 }
             }
@@ -209,6 +217,7 @@ class MainActivity : AppCompatActivity() {
             !unlocked -> "Locked. Tap Unlock and use your fingerprint."
             else -> "Developer options are ON. Values below are read back from the system."
         }
+        AutoOff.ensure(this)
         if (granted && unlocked) bindSwitches() else UsbWatchService.sync(this)
     }
 
@@ -227,7 +236,7 @@ class MainActivity : AppCompatActivity() {
         swAutoOff.isChecked = AutoOff.isEnabled(this)
         swAutoOff.setOnCheckedChangeListener { _, on ->
             AutoOff.setEnabled(this, on)
-            if (on) fx.play(R.raw.fx_timer, "Auto-off ON")
+            fx.play(WaveFx.Motif.TIMER, on, "Auto-off", if (on) "after ${AutoOff.minutes(this)} min" else "OFF", swAutoOff)
         }
         swAutoOff.text = "Auto-off debugging after ${AutoOff.minutes(this)} min"
         autoOffTime.text = "Change auto-off time (${AutoOff.minutes(this)} min)"
@@ -235,7 +244,7 @@ class MainActivity : AppCompatActivity() {
         swUsbWatch.isChecked = UsbWatchService.isEnabled(this)
         swUsbWatch.setOnCheckedChangeListener { _, on ->
             UsbWatchService.setEnabled(this, on)
-            if (on) fx.play(R.raw.fx_usb_off, "Unplug watch ON")
+            fx.play(WaveFx.Motif.UNPLUG, on, "Off when unplugged", onOff(on), swUsbWatch)
         }
         UsbWatchService.sync(this)
     }
@@ -247,11 +256,8 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Auto-off after")
             .setSingleChoiceItems(options.map { "$it min" }.toTypedArray(), current) { d, i ->
                 AutoOff.setMinutes(this, options[i])
-                val anyDebug = DevSettings.isOn(this, DevSettings.USB_DEBUG) ||
-                    DevSettings.isOn(this, DevSettings.WIFI_DEBUG)
-                if (anyDebug) AutoOff.schedule(this)
                 bindSwitches()
-                fx.play(R.raw.fx_timer, "Auto-off: ${options[i]} min")
+                fx.play(WaveFx.Motif.TIMER, true, "Auto-off", "after ${options[i]} min", autoOffTime, fromEnd = false)
                 d.dismiss()
             }
             .show()
@@ -264,7 +270,7 @@ class MainActivity : AppCompatActivity() {
             row.alpha = 0f
             row.translationX = 80f * resources.displayMetrics.density
             row.animate().alpha(1f).translationX(0f)
-                .setStartDelay((if (fx.playing) 1550L else 250L) + i * 70L).setDuration(380)
+                .setStartDelay((if (fx.playing) 1150L else 250L) + i * 70L).setDuration(380)
                 .setInterpolator(OvershootInterpolator(1f))
         }
     }
@@ -297,7 +303,7 @@ class MainActivity : AppCompatActivity() {
         sw.isChecked = read()
         sw.setOnCheckedChangeListener { _, wanted ->
             val actual = write(wanted)
-            if (actual) fx.play(R.raw.fx_battery, "Stay awake ON")
+            if (actual == wanted) fx.play(WaveFx.Motif.AWAKE, actual, "Stay awake", onOff(actual), sw)
             status.text = "Last change: ${sw.text} -> ${if (actual) "ON" else "OFF"}" +
                 if (actual != wanted) " (refused by phone)" else ""
             bindSwitches()
@@ -323,17 +329,12 @@ class MainActivity : AppCompatActivity() {
                     Toast.LENGTH_LONG
                 ).show()
             }
-            val anyDebug = DevSettings.isOn(this, DevSettings.USB_DEBUG) ||
-                DevSettings.isOn(this, DevSettings.WIFI_DEBUG)
-            if (anyDebug) AutoOff.schedule(this) else AutoOff.cancel(this)
+            // Turning debugging on starts the full time; other changes keep what is left.
+            if (actual && key != DevSettings.DEV_OPTIONS) AutoOff.restart(this) else AutoOff.ensure(this)
             if (actual == wanted) when (key) {
-                DevSettings.DEV_OPTIONS ->
-                    if (actual) fx.play(R.raw.fx_unlock, "Developer options ON")
-                    else fx.play(R.raw.fx_lock, "Developer options OFF")
-                DevSettings.USB_DEBUG ->
-                    if (actual) fx.play(R.raw.fx_usb, "USB debugging ON")
-                    else fx.play(R.raw.fx_usb_off, "USB debugging OFF")
-                DevSettings.WIFI_DEBUG -> if (actual) fx.play(R.raw.fx_wifi, "Wireless debugging ON")
+                DevSettings.DEV_OPTIONS -> fx.play(WaveFx.Motif.DEV, actual, "Developer options", onOff(actual), sw)
+                DevSettings.USB_DEBUG -> fx.play(WaveFx.Motif.USB, actual, "USB debugging", onOff(actual), sw)
+                DevSettings.WIFI_DEBUG -> fx.play(WaveFx.Motif.WIFI, actual, "Wireless debugging", onOff(actual), sw)
             }
             // Re-read everything: one change can move another. Developer options off = locked again.
             if (unlocked) bindSwitches() else render()

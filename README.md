@@ -8,21 +8,24 @@ fingerprint and Developer options turn on; then pick what you need:
 - **Stay awake while charging**
 - **Quick Settings tile**: tap, fingerprint, USB debugging is on. Tap again to turn it off.
 - **USB unplug = off**: pulling the USB cable turns wireless debugging, USB debugging and
-  Developer options OFF and locks the app (needs this switch on). It never turns anything on. While Developer
+  Developer options OFF and locks the app (needs this switch on). It never turns anything on. Taking the phone off a wall or
+  wireless charger does not count. While Developer
   options are on, a small notification shows that this watch is active (Android needs it
   to hear the unplug).
 - **Auto-off**: debugging turns itself off after 1, 5, 10, 15, 30 or 60 minutes
-  (your choice; can be disabled)
+  (your choice; can be disabled). Android may fire it a few minutes late, at most about 10.
+  A reboot does not lose the timer
 
 No root, no Shizuku, no other app. Only a one-time adb command.
 Works on Android 8.0 or newer, any brand.
 
 ## Animations
 
-Switching something plays a full-screen clip (tap to skip): shield doors, USB plug,
-wireless waves, battery, countdown ring and cable unplug. Clips and
-switches are rendered in Blender from the scripts in `tools/`. The clips need
-Android 9 or newer.
+Switching something sends the app's accent colour over the screen from the switch, with a
+moving line drawing: brackets opening, a plug joining its socket, a signal rising, the sun
+coming up, a plug pulled out, a clock hand going round. Switching off plays it backwards on
+a dark ground. Tap to skip. All of it is drawn in code (`WaveFx.kt`), so it works on every
+supported Android version. The switches themselves are rendered in Blender (`tools/switch.py`).
 
 ## One-time setup
 

@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Always dark: the Blender clips are rendered on exactly this background. -->
+    <!-- Always dark: the rendered 3D switches are made for this background. -->
     <color name="bg">#01040C</color>
+    <color name="card">#0D1420</color>
+    <color name="accent">#3BE3C4</color>
     <color name="icon_bg">#1F2430</color>
 
     <style name="Theme.DevToggle" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
-        <item name="colorPrimary">#3BE3C4</item>
-        <item name="colorOnPrimary">#01040C</item>
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">@color/bg</item>
     </style>
 
     <style name="ToggleRow">

@@ -45,6 +45,10 @@ object DevSettings {
         return actual
     }
 
+    /** USB or wireless debugging is on. */
+    fun isDebuggingOn(ctx: Context): Boolean =
+        isOn(ctx, USB_DEBUG) || (hasWirelessDebugging() && isOn(ctx, WIFI_DEBUG))
+
     // --- Extras ---------------------------------------------------------
 
     /** Stay awake while charging (AC | USB | wireless = 7). */

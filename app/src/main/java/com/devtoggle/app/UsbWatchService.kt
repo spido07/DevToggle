@@ -10,7 +10,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 
@@ -32,6 +34,10 @@ class UsbWatchService : Service() {
         private const val KEY_ENABLED = "usb_unplug_off"
         // Hidden but long-standing system broadcast; "connected" extra = cable state.
         private const val ACTION_USB_STATE = "android.hardware.usb.action.USB_STATE"
+        private const val CHECK_AGAIN_MS = 1500L
+
+        /** Set by the app's screen while it is open, to show the unplug itself. */
+        var onUnplugged: (() -> Unit)? = null
 
         fun isEnabled(ctx: Context) =
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
@@ -58,20 +64,39 @@ class UsbWatchService : Service() {
         }
     }
 
+    private val detector = UnplugDetector()
+    private val handler = Handler(Looper.getMainLooper())
+    private val checkAgain = Runnable { act(detector.onCheckAgain(), "USB still gone") }
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (isInitialStickyBroadcast) return // current state at registration, not an unplug
-            val unplugged = when (intent.action) {
-                ACTION_USB_STATE -> !intent.getBooleanExtra("connected", true)
-                Intent.ACTION_POWER_DISCONNECTED -> true
-                else -> false
+            // USB_STATE is sticky: its first delivery tells whether a computer is connected now.
+            val verdict = when (intent.action) {
+                ACTION_USB_STATE -> detector.onUsbState(intent.getBooleanExtra("connected", false))
+                Intent.ACTION_POWER_DISCONNECTED -> detector.onPowerLost()
+                else -> return
             }
-            if (!unplugged) return
-            Log.i(DevSettings.TAG, "cable unplugged (${intent.action}) -> turning developer options off")
-            DevSettings.disableAll(context)
-            AutoOff.cancel(context)
-            Toast.makeText(context, "DevToggle: cable unplugged, Developer options OFF", Toast.LENGTH_LONG).show()
-            stopSelf()
+            act(verdict, intent.action)
+        }
+    }
+
+    private fun act(verdict: UnplugDetector.Verdict, why: String?) {
+        when (verdict) {
+            UnplugDetector.Verdict.NONE -> return
+            UnplugDetector.Verdict.CHECK_AGAIN -> {
+                handler.removeCallbacks(checkAgain)
+                handler.postDelayed(checkAgain, CHECK_AGAIN_MS)
+            }
+            UnplugDetector.Verdict.UNPLUGGED -> {
+                handler.removeCallbacks(checkAgain)
+                Log.i(DevSettings.TAG, "cable unplugged ($why) -> turning developer options off")
+                DevSettings.disableAll(this)
+                AutoOff.cancel(this)
+                val screen = onUnplugged
+                if (screen != null) screen()
+                else Toast.makeText(this, "DevToggle: cable unplugged, Developer options OFF", Toast.LENGTH_LONG).show()
+                stopSelf()
+            }
         }
     }
 
@@ -113,6 +138,7 @@ class UsbWatchService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(checkAgain)
         unregisterReceiver(receiver)
         Log.i(DevSettings.TAG, "usb watch stopped")
         super.onDestroy()

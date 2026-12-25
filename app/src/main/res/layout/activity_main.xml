@@ -28,6 +28,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:layout_marginBottom="24dp"
+            android:accessibilityLiveRegion="polite"
             android:textSize="15sp" />
 
         <!-- Shown until WRITE_SECURE_SETTINGS is granted -->
@@ -123,34 +124,10 @@
     </LinearLayout>
 </ScrollView>
 
-    <!-- Full-screen clip shown when something is switched; tap to skip. -->
-    <FrameLayout
+    <!-- Full-screen colour wave shown when something is switched; tap to skip. -->
+    <com.devtoggle.app.WaveFx
         android:id="@+id/fx"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/bg"
-        android:clickable="true"
-        android:focusable="true"
-        android:visibility="gone">
-
-        <ImageView
-            android:id="@+id/fx_image"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:scaleType="centerCrop"
-            android:importantForAccessibility="no" />
-
-        <TextView
-            android:id="@+id/fx_label"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:layout_marginBottom="120dp"
-            android:gravity="center"
-            android:textColor="#E8FFFA"
-            android:textSize="24sp"
-            android:textStyle="bold"
-            android:shadowColor="#000000"
-            android:shadowRadius="12" />
-    </FrameLayout>
+        android:importantForAccessibility="no" />
 </FrameLayout>
